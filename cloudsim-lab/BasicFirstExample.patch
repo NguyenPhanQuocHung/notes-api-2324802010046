@@ -1,0 +1,17 @@
+diff --git a/src/main/java/org/cloudsimplus/examples/BasicFirstExample.java b/src/main/java/org/cloudsimplus/examples/BasicFirstExample.java
+--- a/src/main/java/org/cloudsimplus/examples/BasicFirstExample.java
++++ b/src/main/java/org/cloudsimplus/examples/BasicFirstExample.java
+@@ -36,1 +36,2 @@
+ import org.cloudsimplus.resources.CoreCapacity;
++import org.cloudsimplus.schedulers.cloudlet.CloudletSchedulerSpaceShared;
+@@ -69,1 +70,1 @@
+-    private static final int VMS = 2;
++    private static final int VMS = Integer.getInteger("cloudsim.vms", 2);
+@@ -79,1 +80,1 @@
+-    private static final int CLOUDLETS = 4;
++    private static final int CLOUDLETS = Integer.getInteger("cloudsim.cloudlets", 4);
+@@ -140,1 +141,4 @@
+             final var vm = VmSimple.of(VM_CAPACITY);
++            if (Boolean.getBoolean("cloudsim.spaceShared")) {
++                vm.setCloudletScheduler(new CloudletSchedulerSpaceShared());
++            }

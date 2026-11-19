@@ -64,5 +64,59 @@
     <li><strong>Co giãn nhanh (Rapid elasticity):</strong> Dễ dàng thay đổi cấu hình máy ảo (ví dụ: nâng từ 2-core lên 4-core hoặc 8-core) hoặc mở/tắt Codespace nhanh chóng tùy theo nhu cầu tải công việc.</li>
     <li><strong>Dịch vụ đo lường được (Measured service):</strong> Hệ thống ghi nhận chính xác dung lượng lưu trữ (GB) và số giờ máy hoạt động (Core-hours) hiển thị chi tiết trong trang <em>Settings &rarr; Billing &rarr; Usage</em> của tài khoản GitHub.</li>
   </ul>
+
+  <h2>3. Phần A - Container</h2>
+  <p>Docker image được build bằng <code>node:22-alpine</code>, chạy bằng user không đặc quyền <code>node</code>. Hai container trả về hostname khác nhau nhưng cùng nhìn thấy kernel, CPU và RAM của Codespace.</p>
+  <table>
+    <thead>
+      <tr><th>Tiêu chí</th><th>Codespace (VM)</th><th>Container notes2</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Khởi động</td><td>Khoảng 10-20 giây để Codespace sẵn sàng theo ghi nhận Bài 1</td><td>0,399 giây cho <code>time docker run --rm notes-api:1.0 node -e "1"</code> trong lần đo này</td></tr>
+      <tr><td>Dung lượng</td><td>Hạn mức đĩa ghi nhận ở Bài 1: 15 GB-tháng</td><td>Image <code>notes-api:1.0</code>: khoảng 251 MB theo <code>docker images</code></td></tr>
+      <tr><td>Kernel</td><td><code>Linux 6.8.0-1070-azure</code></td><td>Cùng kernel <code>Linux 6.8.0-1070-azure</code> với VM chủ</td></tr>
+      <tr><td>Cô lập và tài nguyên</td><td>VM có kernel riêng; API báo 2 CPU và 7,8 GB RAM</td><td>Namespace/cgroups cô lập tiến trình và áp giới hạn; API vẫn báo 2 CPU, 7,8 GB, còn <code>docker stats</code> báo giới hạn notes2 là 128 MiB</td></tr>
+    </tbody>
+  </table>
+  <p>Đoạn API dùng <code>os.cpus()</code> và <code>os.totalmem()</code>, nên kết quả phản ánh thông tin kernel/VM thay vì giới hạn cgroup. Trong lần kiểm tra, <code>notes2</code> dùng khoảng 13 MiB trên giới hạn 128 MiB; hai hostname là ID container khác nhau.</p>
+
+  <h3>Phát hành image lên GHCR</h3>
+  <p>Package công khai trên GHCR: <a href="https://github.com/users/NguyenPhanQuocHung/packages/container/package/notes-api">ghcr.io/nguyenphanquochung/notes-api</a>. Trang package hiện có image mới nhất nhưng chưa liệt kê phiên bản gắn tag, nên tag <code>1.0</code> chưa được xác nhận. Script <code>bash scripts/publish-ghcr.sh</code> build image tag <code>notes-api:1.0</code>, đăng nhập bằng secret <code>CR_PAT</code>, đẩy tag <code>ghcr.io/nguyenphanquochung/notes-api:1.0</code> lên GHCR và đăng xuất.</p>
+  <p>Sau khi tag <code>1.0</code> xuất hiện trên trang package, kiểm tra image:</p>
+  <pre><code>docker pull ghcr.io/nguyenphanquochung/notes-api:1.0
+docker run --rm -p 3000:3000 ghcr.io/nguyenphanquochung/notes-api:1.0</code></pre>
+  <h3>Dockerfile</h3>
+  <p><a href="https://github.com/NguyenPhanQuocHung/notes-api-2324802010046/blob/main/Dockerfile">Xem Dockerfile trong repository</a>:</p>
+  <pre><code>FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY src ./src
+ENV PORT=3000
+EXPOSE 3000
+USER node
+CMD ["node", "src/server.js"]</code></pre>
+
+  <h2>4. Phần B - CloudSim Plus</h2>
+  <p>Kịch bản dựa trên CloudSim Plus Examples tại commit <code>302707c0eb1948309a1c06a8b9bf6fa4c3f54146</code>. Bản upstream hiện dùng tên hằng <code>HOST_CORES</code>/<code>VM_CORES</code> thay cho <code>HOST_PES</code>/<code>VM_PES</code> trong hướng dẫn. Patch trong <code>cloudsim-lab/BasicFirstExample.patch</code> thêm tham số chạy để tái lập các ca bên dưới. Chạy lại bằng <code>bash cloudsim-lab/run.sh</code>.</p>
+  <table>
+    <thead>
+      <tr><th>Lần</th><th>Thay đổi so với ca đối chiếu</th><th>VM / Cloudlet</th><th>Lập lịch</th><th>Cloudlet kết thúc cuối (giây mô phỏng)</th><th>Quan sát</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>0</td><td>Cấu hình gốc</td><td>2 / 4</td><td>TimeShared</td><td>20,1</td><td>4 cloudlet hoàn tất đồng thời trên 2 VM.</td></tr>
+      <tr><td>1</td><td>Tăng gấp đôi VMS</td><td>4 / 4</td><td>TimeShared</td><td>45,6</td><td>Host có 8 lõi, mỗi VM cần 4 lõi; chỉ 2 VM được tạo, VM 2 và 3 bị đưa vào danh sách thất bại. Cloudlet bắt đầu ở 25,6 giây.</td></tr>
+      <tr><td>2</td><td>Tăng gấp đôi CLOUDLETS</td><td>2 / 8</td><td>TimeShared</td><td>40,1</td><td>8 cloudlet chia sẻ CPU trên 2 VM; toàn bộ kết thúc ở khoảng 40,1 giây.</td></tr>
+      <tr><td>3</td><td>Đổi scheduler so với lần 2</td><td>2 / 8</td><td>SpaceShared</td><td>40,3</td><td>Mỗi VM chạy cloudlet theo lượt: 4 cloudlet xong khoảng 20,1 giây, 4 cloudlet còn lại khoảng 40,3 giây.</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Time-shared và space-shared:</strong> Time-shared chia CPU giữa các cloudlet đang chạy; space-shared cấp PE độc quyền và xếp hàng khi VM hết PE. Ở lần 2, các cloudlet hoàn thành gần cùng thời điểm; ở lần 3, một nửa hoàn thành sớm hơn và nửa còn lại phải chờ. Makespan lần 3 nhỉnh hơn khoảng 0,2 giây trong mô phỏng này. Nhà cung cấp hướng tới gói giá rẻ thường chọn time-shared để tăng mức sử dụng máy chủ, chấp nhận độ trễ biến động và nguy cơ noisy-neighbor.</p>
+
+  <h2>5. Câu hỏi phản biện</h2>
+  <ol>
+    <li><strong>Vì sao memoryGB không phải 128 MB?</strong> <code>os.totalmem()</code> truy vấn tổng RAM hệ điều hành nhìn thấy, trong khi Docker áp giới hạn cgroup. Node.js nên theo dõi giới hạn container riêng; có thể giới hạn heap bằng <code>--max-old-space-size</code> nhưng cần tính cả bộ nhớ native. Java nên dùng bản hỗ trợ container và cấu hình <code>-XX:MaxRAMPercentage</code> khi cần.</li>
+    <li><strong>Chính sách nào cho gói giá rẻ?</strong> Time-shared thường giúp nhà cung cấp tận dụng tài nguyên tốt hơn; space-shared dễ dự đoán và cô lập hiệu năng hơn nhưng có thể để CPU rỗi khi tác vụ đang chờ.</li>
+    <li><strong>Mô phỏng giúp gì và có thể sai ở đâu?</strong> Mô phỏng cho phép so sánh cấu hình/lập lịch trước khi thuê hạ tầng. Nó có thể lệch thực tế do mô hình hóa đơn giản overhead ảo hóa, mạng, lưu trữ, tranh chấp tài nguyên, tải biến động, lỗi và giới hạn của chính sách trong môi trường thật.</li>
+  </ol>
 </body>
 </html>
