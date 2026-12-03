@@ -2,10 +2,8 @@ const express = require('express');
 const multer = require('multer');
 const Note = require('../models/note');
 const { bucket } = require('../storage');
-const requireAuth = require('../middleware/auth');
 
 const router = express.Router();
-router.use(requireAuth);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 }

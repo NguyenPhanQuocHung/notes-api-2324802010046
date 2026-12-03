@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const notesRouter = require('./routes/notes');
 const authRouter = require('./routes/auth');
+const requireAuth = require('./middleware/auth');
 
 mongoose.set('sanitizeFilter', true);
 
@@ -26,7 +27,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 }), authRouter);
-app.use('/notes', notesRouter);
+app.use('/notes', requireAuth, notesRouter);
 
 app.use((err, req, res, next) => {
   const clientError = ['ValidationError', 'CastError'].includes(err.name)
